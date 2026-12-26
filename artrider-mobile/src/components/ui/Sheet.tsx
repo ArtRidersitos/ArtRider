@@ -1,5 +1,6 @@
+import { KeyboardViewport, FormScrollView } from '@/components/ui/KeyboardViewport';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Modal, Pressable, View } from 'react-native';
 
 import { Radius, Spacing } from '@/constants/theme';
 import { useLayout } from '@/hooks/use-layout';
@@ -23,7 +24,7 @@ export function Sheet({ visible, onClose, children, footer }: SheetProps) {
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardViewport>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Cerrar"
@@ -49,15 +50,15 @@ export function Sheet({ visible, onClose, children, footer }: SheetProps) {
             <View
               style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: Spacing.three }}
             />
-            <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled" bounces={false} showsVerticalScrollIndicator={false}>
+            <FormScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled" bounces={false} showsVerticalScrollIndicator={false}>
               {children}
-            </ScrollView>
+            </FormScrollView>
             {footer ? (
               <View style={{ paddingTop: Spacing.three, borderTopWidth: 1, borderTopColor: colors.border }}>{footer}</View>
             ) : null}
           </Pressable>
         </Pressable>
-      </KeyboardAvoidingView>
+      </KeyboardViewport>
     </Modal>
   );
 }

@@ -1,5 +1,6 @@
+import { KeyboardViewport, FormScrollView } from '@/components/ui/KeyboardViewport';
 import { useState } from 'react';
-import { View, Pressable, Image, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Pressable, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -71,8 +72,8 @@ export function EditProfileScreen() {
 
     return (
         <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-            <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-                <ScrollView ref={form.scrollRef} onScroll={form.onScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingHorizontal: gutter, paddingVertical: Spacing.four, gap: Spacing.three }} keyboardShouldPersistTaps="handled">
+            <KeyboardViewport>
+                <FormScrollView ref={form.scrollRef} onScroll={form.onScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingHorizontal: gutter, paddingVertical: Spacing.four, gap: Spacing.three }} keyboardShouldPersistTaps="handled">
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.three }}>
                         <BackButton />
                         <Text variant="subtitle" accessibilityRole="header">
@@ -146,8 +147,8 @@ export function EditProfileScreen() {
                     ) : null}
 
                     <Button label="Guardar cambios" onPress={handleSave} loading={form.submitting} disabled={success} />
-                </ScrollView>
-            </KeyboardAvoidingView>
+                </FormScrollView>
+            </KeyboardViewport>
         </SafeAreaView>
     );
 }

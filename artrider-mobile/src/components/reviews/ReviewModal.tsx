@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { View, TextInput, Pressable } from 'react-native';
+import { useFieldFocus } from '@/components/ui/KeyboardViewport';
+import { useRef, useState } from 'react';
+import { View, TextInput, Pressable, type TextInputInstance } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { Button } from '@/components/ui/Button';
@@ -28,6 +29,8 @@ export function ReviewModal({
     onSkip?: () => void;
 }) {
     const colors = useTheme();
+    const commentRef = useRef<TextInputInstance>(null);
+    const notifyFocus = useFieldFocus();
     const [rating, setRating] = useState(0);
     const [comment, setComment] = useState('');
     const [submitting, setSubmitting] = useState(false);
@@ -70,6 +73,9 @@ export function ReviewModal({
             </View>
 
             <TextInput
+                ref={commentRef}
+                onFocus={() => notifyFocus(commentRef.current)}
+                onBlur={() => notifyFocus(null)}
                 value={comment}
                 onChangeText={setComment}
                 placeholder="Comparte tu experiencia (opcional)"
@@ -86,6 +92,7 @@ export function ReviewModal({
                     fontFamily: Fonts.sans,
                     color: colors.text,
                     minHeight: 88,
+                    maxHeight: 152,
                     textAlignVertical: 'top',
                     marginBottom: Spacing.three,
                 }}

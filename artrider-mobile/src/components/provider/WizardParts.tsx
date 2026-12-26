@@ -1,5 +1,6 @@
-import type { ReactNode, RefObject } from 'react';
-import { Pressable, TextInput, View, type TextInputInstance } from 'react-native';
+import { useFieldFocus } from '@/components/ui/KeyboardViewport';
+import type { ReactNode } from 'react';
+import { Pressable, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -89,6 +90,7 @@ export function PhotoStep({ uri, onPick, onRemove, error, tip }: { uri: string |
 /** Precio grande y centrado: «$» + número (48) + «/día», teclado decimal. Usa el binding de `useForm`. */
 export function BigPriceInput({ binding, onChangeText, children }: { binding: FieldBinding; onChangeText: (v: string) => void; children?: ReactNode }) {
   const colors = useTheme();
+  const notifyFocus = useFieldFocus();
   return (
     <View style={{ gap: Rhythm.titleToContent, alignItems: 'center' }}>
       <Text variant="bodyStrong" color="textSecondary" style={{ textAlign: 'center' }}>
@@ -100,10 +102,11 @@ export function BigPriceInput({ binding, onChangeText, children }: { binding: Fi
           $
         </Text>
         <TextInput
-          ref={binding.inputRef as RefObject<TextInputInstance | null>}
+          ref={binding.inputRef}
+          onFocus={() => notifyFocus(binding.inputRef.current)}
           value={binding.value}
           onChangeText={onChangeText}
-          onBlur={binding.onBlur}
+          onBlur={() => { notifyFocus(null); binding.onBlur(); }}
           placeholder="0"
           placeholderTextColor={colors.textMuted}
           keyboardType="decimal-pad"
@@ -256,6 +259,7 @@ export function NumberStepper({
   max?: number;
 }) {
   const colors = useTheme();
+  const notifyFocus = useFieldFocus();
   const current = /^\d+$/.test(binding.value) ? parseInt(binding.value, 10) : null;
   const canDecrease = current !== null && current > min;
   const canIncrease = current === null || current < max;
@@ -290,14 +294,15 @@ export function NumberStepper({
         </Pressable>
 
         <TextInput
-          ref={binding.inputRef as RefObject<TextInputInstance | null>}
+          ref={binding.inputRef}
+          onFocus={() => notifyFocus(binding.inputRef.current)}
           value={binding.value}
           onChangeText={(raw) => {
             const digits = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
             if (digits === '') return onChangeText('');
             onChangeText(String(Math.min(max, parseInt(digits, 10))));
           }}
-          onBlur={binding.onBlur}
+          onBlur={() => { notifyFocus(null); binding.onBlur(); }}
           placeholder={String(min)}
           placeholderTextColor={colors.textMuted}
           keyboardType="number-pad"

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { View, TextInput } from 'react-native';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { Keyboard, View, TextInput, type TextInputInstance } from 'react-native';
+import { useFieldFocus } from '@/components/ui/KeyboardViewport';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
@@ -56,6 +57,29 @@ export function KushkiPaymentForm({ amount, onSuccess, onError, disabled = false
     const scheme = useColorScheme();
     const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
     const webviewRef = useRef<WebView<object>>(null);
+    const onFieldFocus = useFieldFocus();
+    const nameRef = useRef<TextInputInstance>(null);
+    const numberRef = useRef<TextInputInstance>(null);
+    const expiryRef = useRef<TextInputInstance>(null);
+    const cvvRef = useRef<TextInputInstance>(null);
+    const [focused, setFocused] = useState<string | null>(null);
+
+    function fieldProps(label: string, ref: RefObject<TextInputInstance | null>) {
+        return {
+            ref,
+            accessibilityLabel: label,
+            editable: !disabled && !processing,
+            autoCorrect: false,
+            onFocus: () => {
+                setFocused(label);
+                onFieldFocus(ref.current);
+            },
+            onBlur: () => {
+                setFocused(null);
+                onFieldFocus(null);
+            },
+        };
+    }
 
     const [name, setName] = useState('');
     const [cardNumber, setCardNumber] = useState('');
@@ -86,17 +110,18 @@ export function KushkiPaymentForm({ amount, onSuccess, onError, disabled = false
 
     function handleExpiryChange(text: string) {
         let digits = text.replace(/\D/g, '');
-        if (digits.length >= 2) {
+        if (digits.length > 2) {
             digits = digits.substring(0, 2) + '/' + digits.substring(2, 4);
         }
         setExpiry(digits.substring(0, 5));
     }
 
-    const isValid = name.length > 0 && cardNumber.replace(/\s/g, '').length >= 15 && expiry.length === 5 && cvv.length >= 3;
+    const isValid = name.trim().length > 0 && cardNumber.replace(/\s/g, '').length >= 15 && expiry.length === 5 && cvv.length >= 3;
 
     function handleSubmit() {
         if (submittingRef.current || disabled) return;
         if (!isValid) return;
+        Keyboard.dismiss();
         submittingRef.current = true;
         setProcessing(true);
         // Sin token no hay cobro: si no llega respuesta en TOKEN_TIMEOUT_MS, se libera el envío y se puede reintentar.
@@ -155,13 +180,15 @@ export function KushkiPaymentForm({ amount, onSuccess, onError, disabled = false
         color: colors.text,
     } as const;
 
-    const fieldWrapperStyle = {
+    const fieldWrapperStyle = (label: string) => ({
         flexDirection: 'row' as const,
         alignItems: 'center' as const,
         backgroundColor: colors.backgroundElement,
         borderRadius: Radius.xl,
+        borderWidth: 1.5,
+        borderColor: focused === label ? colors.primary : 'transparent',
         paddingHorizontal: Spacing.two,
-    };
+    });
 
     return (
         <View
@@ -191,14 +218,17 @@ export function KushkiPaymentForm({ amount, onSuccess, onError, disabled = false
 
             <View style={{ gap: Spacing.two }}>
                 <Text variant="captionStrong">Nombre en la tarjeta</Text>
-                <View style={fieldWrapperStyle}>
+                <View style={fieldWrapperStyle('Nombre en la tarjeta')}>
                     <TextInput
+                        {...fieldProps('Nombre en la tarjeta', nameRef)}
+                        autoCapitalize="words"
+                        returnKeyType="next"
+                        submitBehavior="submit"
+                        onSubmitEditing={() => numberRef.current?.focus()}
                         value={name}
-                        editable={!disabled}
                         onChangeText={setName}
                         placeholder="Ej: Juan Pérez"
                         placeholderTextColor={colors.textMuted}
-                        accessibilityLabel="Nombre en la tarjeta"
                         maxFontSizeMultiplier={1.3}
                         style={inputStyle}
                     />
@@ -207,15 +237,17 @@ export function KushkiPaymentForm({ amount, onSuccess, onError, disabled = false
 
             <View style={{ gap: Spacing.two }}>
                 <Text variant="captionStrong">Número de tarjeta</Text>
-                <View style={fieldWrapperStyle}>
+                <View style={fieldWrapperStyle('Número de tarjeta')}>
                     <TextInput
+                        {...fieldProps('Número de tarjeta', numberRef)}
+                        returnKeyType="next"
+                        submitBehavior="submit"
+                        onSubmitEditing={() => expiryRef.current?.focus()}
                         value={cardNumber}
-                        editable={!disabled}
                         onChangeText={handleCardNumberChange}
                         placeholder="5451 9515 7492 5480"
                         placeholderTextColor={colors.textMuted}
                         keyboardType="number-pad"
-                        accessibilityLabel="Número de tarjeta"
                         maxFontSizeMultiplier={1.3}
                         style={inputStyle}
                     />
@@ -225,15 +257,18 @@ export function KushkiPaymentForm({ amount, onSuccess, onError, disabled = false
             <View style={{ flexDirection: 'row', gap: Spacing.two }}>
                 <View style={{ flex: 1, gap: Spacing.two }}>
                     <Text variant="captionStrong">Vencimiento</Text>
-                    <View style={fieldWrapperStyle}>
+                    <View style={fieldWrapperStyle('Vencimiento')}>
                         <TextInput
+                            {...fieldProps('Vencimiento', expiryRef)}
+                            returnKeyType="next"
+                            submitBehavior="submit"
+                            onSubmitEditing={() => cvvRef.current?.focus()}
                             value={expiry}
-                            editable={!disabled}
                             onChangeText={handleExpiryChange}
-                            placeholder="12/28"
+                            placeholder="MM/AA"
                             placeholderTextColor={colors.textMuted}
                             keyboardType="number-pad"
-                            accessibilityLabel="Vencimiento"
+                            accessibilityHint="Mes y año, dos dígitos cada uno"
                             maxFontSizeMultiplier={1.3}
                             style={inputStyle}
                         />
@@ -241,16 +276,17 @@ export function KushkiPaymentForm({ amount, onSuccess, onError, disabled = false
                 </View>
                 <View style={{ flex: 1, gap: Spacing.two }}>
                     <Text variant="captionStrong">CVV</Text>
-                    <View style={fieldWrapperStyle}>
+                    <View style={fieldWrapperStyle('CVV')}>
                         <TextInput
+                            {...fieldProps('CVV', cvvRef)}
+                            returnKeyType="done"
+                            onSubmitEditing={Keyboard.dismiss}
                             value={cvv}
-                            editable={!disabled}
                             onChangeText={(t) => setCvv(t.replace(/\D/g, '').substring(0, 4))}
                             placeholder="123"
                             placeholderTextColor={colors.textMuted}
                             keyboardType="number-pad"
                             secureTextEntry
-                            accessibilityLabel="CVV"
                             maxFontSizeMultiplier={1.3}
                             style={inputStyle}
                         />

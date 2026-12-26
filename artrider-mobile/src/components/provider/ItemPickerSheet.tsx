@@ -1,3 +1,4 @@
+import { KeyboardViewport } from '@/components/ui/KeyboardViewport';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, SectionList, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -291,7 +292,7 @@ export function ItemPickerSheet({ visible, title, onClose, items, loading = fals
 
   return (
     <ModalScreen visible={visible} title={title} onClose={onClose}>
-      <View style={{ flex: 1 }}>
+      <KeyboardViewport>
         <View style={{ paddingHorizontal: gutter, paddingBottom: Spacing.two }}>
           <SearchBar value={query} onChangeText={setQuery} placeholder="Buscar por nombre, marca, modelo o categoría" onClear={clearSearch} />
         </View>
@@ -303,7 +304,7 @@ export function ItemPickerSheet({ visible, title, onClose, items, loading = fals
 
         {mode === 'multi' && selectedEntries.length > 0 ? (
           <View style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border, paddingVertical: Spacing.two }}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: gutter, gap: Spacing.two }}>
+            <ScrollView keyboardShouldPersistTaps="handled" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: gutter, gap: Spacing.two }}>
               {selectedEntries.map(([id, quantity]) => (
                 <SelectedCard key={id} title={byId.get(id)?.title ?? 'Equipo'} quantity={quantity} onChange={(q) => onChangeQuantity?.(id, q)} onRemove={() => onPick(id)} />
               ))}
@@ -321,7 +322,7 @@ export function ItemPickerSheet({ visible, title, onClose, items, loading = fals
             <Button label="Listo" onPress={onClose} />
           </View>
         ) : null}
-      </View>
+      </KeyboardViewport>
     </ModalScreen>
   );
 }

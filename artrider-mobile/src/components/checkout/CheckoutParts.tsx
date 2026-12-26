@@ -1,5 +1,6 @@
+import { FormScrollView, KeyboardViewport } from '@/components/ui/KeyboardViewport';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -64,6 +65,7 @@ export function ErrorBanner({ message }: { message: string }) {
   return (
     <View
       accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
       style={{ flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-start', backgroundColor: colors.backgroundElement, borderRadius: Radius.xl, borderWidth: 1, borderColor: colors.destructive, padding: Spacing.three }}
     >
       <Ionicons name="alert-circle" size={20} color={colors.destructive} />
@@ -79,22 +81,21 @@ export type CheckoutShellProps = {
   children: ReactNode;
 };
 
-/** Marco de los pasos de pago: cabecera con volver, teclado y scroll con margen estándar. */
+/** La cabecera permanece fija. Solo el área desplazable cede espacio al teclado. */
 export function CheckoutShell({ title, children }: CheckoutShellProps) {
   const colors = useTheme();
   const { gutter, contentWidth } = useLayout();
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
       <ScreenHeader title={title} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
+      <KeyboardViewport>
+        <FormScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ padding: gutter, paddingBottom: Spacing.six, gap: Spacing.four, width: '100%', maxWidth: contentWidth, alignSelf: 'center' }}
         >
           {children}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </FormScrollView>
+      </KeyboardViewport>
     </SafeAreaView>
   );
 }

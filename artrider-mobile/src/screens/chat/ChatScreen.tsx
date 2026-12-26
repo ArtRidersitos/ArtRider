@@ -1,8 +1,9 @@
+import { KeyboardViewport } from '@/components/ui/KeyboardViewport';
 import { ROLE_PROVIDER } from '@/constants/copy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { toErrorInfo, type ErrorInfo } from '@/utils/errors';
-import { View, FlatList, TextInput, Pressable, Image, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
+import { View, FlatList, TextInput, Pressable, Image, ActivityIndicator } from 'react-native';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -73,6 +74,7 @@ export function ChatScreen() {
 
     const typingChannelRef = useRef<RealtimeChannel | null>(null);
     const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const atBottom = useRef(true);
     const flatListRef = useRef<FlatList>(null);
 
     // Carga inicial + marcar leído (solo si ya existe conversación real)
@@ -176,6 +178,7 @@ export function ChatScreen() {
         const trimmed = text.trim();
         if (!trimmed || sending) return;
 
+        atBottom.current = true;
         setSending(true);
         setText('');
         if (typingChannelRef.current) broadcastTyping(typingChannelRef.current, myUserId, false);
@@ -289,7 +292,7 @@ export function ChatScreen() {
                 </Pressable>
             )}
 
-            <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
+            <KeyboardViewport>
                 {isDraft ? (
                     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: gutter, paddingVertical: Spacing.four }}>
                         <ThemedText style={{ fontSize: 13, color: colors.textSecondary, textAlign: 'center' }}>
@@ -299,10 +302,20 @@ export function ChatScreen() {
                 ) : (
                     <FlatList
                         ref={flatListRef}
+                        keyboardShouldPersistTaps="handled"
+                        keyboardDismissMode="on-drag"
+                        onScroll={({ nativeEvent: { contentOffset, layoutMeasurement, contentSize } }) => {
+                            atBottom.current = contentSize.height - contentOffset.y - layoutMeasurement.height <= MinTouch;
+                        }}
+                        onLayout={() => {
+                            if (atBottom.current) flatListRef.current?.scrollToEnd({ animated: false });
+                        }}
                         data={messages}
                         keyExtractor={(item) => item.id}
                         contentContainerStyle={{ paddingHorizontal: gutter, paddingVertical: Spacing.four, gap: Spacing.two }}
-                        onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
+                        onContentSizeChange={() => {
+                            if (atBottom.current) flatListRef.current?.scrollToEnd({ animated: true });
+                        }}
                         renderItem={({ item }) => {
                             const isMine = item.sender_id === myUserId;
                             return (
@@ -342,6 +355,7 @@ export function ChatScreen() {
                         <TextInput
                             value={text}
                             onChangeText={handleTextChange}
+                            accessibilityLabel="Escribe un mensaje"
                             placeholder="Escribe un mensaje..."
                             placeholderTextColor={colors.textMuted}
                             multiline
@@ -353,6 +367,7 @@ export function ChatScreen() {
                         disabled={!text.trim() || sending}
                         accessibilityRole="button"
                         accessibilityLabel="Enviar mensaje"
+                        accessibilityState={{ disabled: !text.trim() || sending, busy: sending }}
                         style={{
                             width: MinTouch,
                             height: MinTouch,
@@ -369,7 +384,7 @@ export function ChatScreen() {
                         )}
                     </Pressable>
                 </View>
-            </KeyboardAvoidingView>
+            </KeyboardViewport>
         </SafeAreaView>
     );
 }

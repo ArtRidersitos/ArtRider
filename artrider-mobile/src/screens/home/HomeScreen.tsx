@@ -1,3 +1,4 @@
+import { KeyboardViewport } from '@/components/ui/KeyboardViewport';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, RefreshControl, View, Pressable, FlatList } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -179,6 +180,7 @@ export function HomeScreen() {
 
     return (
         <TabScreen title="ArtRider" actions={tabActions}>
+            <KeyboardViewport>
             {header}
             {refreshError ? <View style={{ paddingTop: Rhythm.titleToContent }}><RefreshErrorNotice error={refreshError} onRetry={reload} /></View> : null}
 
@@ -314,6 +316,7 @@ export function HomeScreen() {
                     )}
                 </ScrollView>
             )}
+            </KeyboardViewport>
         </TabScreen>
     );
 }

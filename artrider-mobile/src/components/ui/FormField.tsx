@@ -1,4 +1,5 @@
-import { useState, type ReactNode, type RefObject } from 'react';
+import { useFieldFocus } from '@/components/ui/KeyboardViewport';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -28,6 +29,9 @@ export type FormFieldProps = Omit<TextInputProps, 'style' | 'ref'> & {
  */
 export function FormField({ label, error, hint, leftIcon, labelAccessory, rightAccessory, inputRef, multiline, onFocus, onBlur, ...inputProps }: FormFieldProps) {
   const colors = useTheme();
+  const localRef = useRef<TextInputInstance>(null);
+  const fieldRef = inputRef ?? localRef;
+  const notifyFocus = useFieldFocus();
   const [focused, setFocused] = useState(false);
   const borderColor = error ? colors.destructive : focused ? colors.primary : 'transparent';
 
@@ -51,7 +55,7 @@ export function FormField({ label, error, hint, leftIcon, labelAccessory, rightA
       >
         {leftIcon ? <Ionicons name={leftIcon} size={18} color={error ? colors.destructive : colors.textSecondary} style={multiline ? { marginTop: Spacing.three } : undefined} /> : null}
         <TextInput
-          ref={inputRef}
+          ref={fieldRef}
           multiline={multiline}
           placeholderTextColor={colors.textSecondary}
           accessibilityLabel={label}
@@ -59,10 +63,12 @@ export function FormField({ label, error, hint, leftIcon, labelAccessory, rightA
           aria-invalid={!!error}
           onFocus={(e) => {
             setFocused(true);
+            notifyFocus(fieldRef.current);
             onFocus?.(e);
           }}
           onBlur={(e) => {
             setFocused(false);
+            notifyFocus(null);
             onBlur?.(e);
           }}
           style={{

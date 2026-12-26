@@ -1,5 +1,6 @@
+import { KeyboardViewport, FormScrollView } from '@/components/ui/KeyboardViewport';
 import { useEffect, useState } from 'react';
-import { View, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { View, Pressable, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -96,8 +97,8 @@ export function ResetPasswordScreen() {
 
     return (
         <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-                <ScrollView ref={form.scrollRef} onScroll={form.onScroll} scrollEventThrottle={16} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} keyboardShouldPersistTaps="handled">
+            <KeyboardViewport>
+                <FormScrollView ref={form.scrollRef} onScroll={form.onScroll} scrollEventThrottle={16} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} keyboardShouldPersistTaps="handled">
                     <View style={{ paddingHorizontal: gutter, maxWidth: 480, width: '100%', alignSelf: 'center', gap: Spacing.three }}>
                         <View style={{ marginBottom: Spacing.three, gap: Spacing.one }}>
                             <Text variant="display" accessibilityRole="header">
@@ -138,8 +139,8 @@ export function ResetPasswordScreen() {
 
                         <Button label="Actualizar contraseña" onPress={handleSubmit} loading={form.submitting} />
                     </View>
-                </ScrollView>
-            </KeyboardAvoidingView>
+                </FormScrollView>
+            </KeyboardViewport>
         </SafeAreaView>
     );
 }

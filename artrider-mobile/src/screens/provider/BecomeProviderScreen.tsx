@@ -1,6 +1,7 @@
+import { KeyboardViewport, FormScrollView } from '@/components/ui/KeyboardViewport';
 import { COPY } from '@/constants/copy';
 import { useState } from 'react';
-import { View, Pressable, KeyboardAvoidingView, ScrollView, Platform } from 'react-native';
+import { View, Pressable } from 'react-native';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -93,8 +94,8 @@ export function BecomeProviderScreen() {
   // Formulario de registro
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView ref={form.scrollRef} onScroll={form.onScroll} scrollEventThrottle={16} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+      <KeyboardViewport>
+        <FormScrollView ref={form.scrollRef} onScroll={form.onScroll} scrollEventThrottle={16} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
           <View style={{ paddingHorizontal: gutter, paddingVertical: Spacing.four }}>
             <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Volver" style={{ marginBottom: Spacing.four, minWidth: MinTouch, minHeight: MinTouch, justifyContent: 'center' }}>
               <Ionicons name="arrow-back" size={22} color={colors.text} />
@@ -150,8 +151,8 @@ export function BecomeProviderScreen() {
 
             <Button label="Enviar solicitud" onPress={handleSubmit} loading={form.submitting} />
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </FormScrollView>
+      </KeyboardViewport>
     </SafeAreaView>
   );
 }

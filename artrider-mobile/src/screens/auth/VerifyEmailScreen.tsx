@@ -1,5 +1,6 @@
+import { KeyboardViewport, FormScrollView } from '@/components/ui/KeyboardViewport';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Linking, Platform, Pressable, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -103,8 +104,8 @@ export function VerifyEmailScreen() {
 
     return (
         <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-                <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} keyboardShouldPersistTaps="handled">
+            <KeyboardViewport>
+                <FormScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} keyboardShouldPersistTaps="handled">
                     <View style={{ paddingHorizontal: gutter, paddingVertical: Spacing.four, maxWidth: 480, width: '100%', alignSelf: 'center', gap: Spacing.three }}>
                         <View style={{ alignItems: 'center', gap: Spacing.three }}>
                             <View style={{ width: 64, height: 64, borderRadius: Radius.full, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
@@ -192,8 +193,8 @@ export function VerifyEmailScreen() {
                             </Text>
                         </Pressable>
                     </View>
-                </ScrollView>
-            </KeyboardAvoidingView>
+                </FormScrollView>
+            </KeyboardViewport>
         </SafeAreaView>
     );
 }

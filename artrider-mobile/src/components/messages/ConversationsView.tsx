@@ -1,3 +1,4 @@
+import { KeyboardViewport } from '@/components/ui/KeyboardViewport';
 import { useState } from 'react';
 import { View, FlatList, Pressable, RefreshControl } from 'react-native';
 import { Image } from 'expo-image';
@@ -156,6 +157,7 @@ export function ConversationsView({ conversations, loading, refreshing, onRefres
       title="Mensajes"
       actions={<IconButton icon={showSearch ? 'close' : 'search'} label={showSearch ? 'Cerrar búsqueda' : 'Buscar conversaciones'} onPress={() => setShowSearch((s) => !s)} />}
     >
+      <KeyboardViewport>
       {showSearch && (
         <View style={{ paddingHorizontal: gutter, paddingBottom: Spacing.three }}>
           <SearchBar value={query} onChangeText={setQuery} placeholder="Buscar conversaciones" onClear={() => setQuery('')} />
@@ -196,6 +198,8 @@ export function ConversationsView({ conversations, loading, refreshing, onRefres
         />
       ) : (
         <FlatList
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           ListHeaderComponent={refreshError && onRetry ? <RefreshErrorNotice error={refreshError} onRetry={onRetry} /> : undefined}
           data={filtered}
           keyExtractor={(item) => item.id}
@@ -215,6 +219,7 @@ export function ConversationsView({ conversations, loading, refreshing, onRefres
           }
         />
       )}
+      </KeyboardViewport>
     </TabScreen>
   );
 }

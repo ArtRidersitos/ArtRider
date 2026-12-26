@@ -1,5 +1,6 @@
+import { KeyboardViewport, FormScrollView } from '@/components/ui/KeyboardViewport';
 import type { ReactNode, RefObject } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Spacing } from '@/constants/theme';
@@ -17,21 +18,17 @@ export type AuthScreenProps = {
 
 /**
  * Contenedor común de las pantallas de autenticación: área segura, ancho máximo de 480 y teclado.
- * iOS: el propio ScrollView sube su contenido con el teclado (`automaticallyAdjustKeyboardInsets`), así el
- * campo enfocado y el botón principal siempre se pueden ver. Android: KeyboardAvoidingView.
  */
 export function AuthScreen({ children, scrollRef, onScroll, centered = false }: AuthScreenProps) {
   const colors = useTheme();
   const { gutter } = useLayout();
 
   const scroll = (
-    <ScrollView
+    <FormScrollView
       ref={scrollRef}
       onScroll={onScroll}
       scrollEventThrottle={16}
-      automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
-      keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
       contentContainerStyle={{ flexGrow: 1, justifyContent: centered ? 'center' : 'flex-start' }}
     >
       <View
@@ -47,12 +44,12 @@ export function AuthScreen({ children, scrollRef, onScroll, centered = false }: 
       >
         {children}
       </View>
-    </ScrollView>
+    </FormScrollView>
   );
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      {Platform.OS === 'ios' ? scroll : <KeyboardAvoidingView style={{ flex: 1 }}>{scroll}</KeyboardAvoidingView>}
+      <KeyboardViewport>{scroll}</KeyboardViewport>
     </SafeAreaView>
   );
 }

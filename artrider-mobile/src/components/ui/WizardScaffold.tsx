@@ -1,5 +1,6 @@
+import { KeyboardViewport, FormScrollView } from '@/components/ui/KeyboardViewport';
 import { useCallback, useEffect, useState, type ReactNode, type RefObject } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { BackHandler, Keyboard, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import Animated, { SlideInLeft, SlideInRight, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -117,7 +118,7 @@ export function WizardScaffold({
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
       {/* El gesto de volver de iOS saltaría la confirmación: se desactiva en el asistente. */}
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardViewport>
         <View style={{ width: '100%', maxWidth: contentWidth, alignSelf: 'center', flex: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: gutter - 2, paddingRight: gutter }}>
             <IconButton icon="close" label="Cerrar" onPress={requestClose} />
@@ -133,7 +134,7 @@ export function WizardScaffold({
           </View>
 
           <Animated.View key={stepIndex} entering={entering} style={{ flex: 1 }}>
-            <ScrollView
+            <FormScrollView
               ref={scrollRef}
               onScroll={onScroll}
               scrollEventThrottle={16}
@@ -152,14 +153,14 @@ export function WizardScaffold({
                 ) : null}
               </View>
               {children}
-            </ScrollView>
+            </FormScrollView>
           </Animated.View>
         </View>
 
         <StickyFooter>
           {footerNote}
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.three }}>
-            {onBack ? <Button label="Atrás" variant="ghost" size="sm" fullWidth={false} onPress={onBack} disabled={nextLoading} /> : <View />}
+            {onBack ? <Button label="Atrás" variant="ghost" size="sm" fullWidth={false} onPress={() => { Keyboard.dismiss(); onBack(); }} disabled={nextLoading} /> : <View />}
             <Button
               label={nextLabel}
               fullWidth={false}
@@ -168,12 +169,13 @@ export function WizardScaffold({
               onPress={() => {
                 if (nextLoading) return; // sin doble toque
                 hapticTap();
+                Keyboard.dismiss();
                 onNext();
               }}
             />
           </View>
         </StickyFooter>
-      </KeyboardAvoidingView>
+      </KeyboardViewport>
 
       <ConfirmSheet
         visible={confirmExit}

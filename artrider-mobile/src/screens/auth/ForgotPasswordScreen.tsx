@@ -1,4 +1,5 @@
-import { Pressable, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { KeyboardViewport, FormScrollView } from '@/components/ui/KeyboardViewport';
+import { Pressable, View } from 'react-native';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -40,8 +41,8 @@ export function ForgotPasswordScreen() {
 
     return (
         <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-                <ScrollView ref={form.scrollRef} onScroll={form.onScroll} scrollEventThrottle={16} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} keyboardShouldPersistTaps="handled">
+            <KeyboardViewport>
+                <FormScrollView ref={form.scrollRef} onScroll={form.onScroll} scrollEventThrottle={16} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} keyboardShouldPersistTaps="handled">
                     <View style={{ paddingHorizontal: gutter, maxWidth: 480, width: '100%', alignSelf: 'center', gap: Spacing.three }}>
                         <BackButton fallbackHref="/welcome" style={{ marginBottom: Spacing.two, alignSelf: 'flex-start' }} />
 
@@ -93,8 +94,8 @@ export function ForgotPasswordScreen() {
                             </>
                         )}
                     </View>
-                </ScrollView>
-            </KeyboardAvoidingView>
+                </FormScrollView>
+            </KeyboardViewport>
         </SafeAreaView>
     );
 }
