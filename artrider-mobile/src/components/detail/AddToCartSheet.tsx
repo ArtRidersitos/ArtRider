@@ -14,9 +14,9 @@ import { COPY } from '@/constants/copy';
 import { Radius, Rhythm, Spacing } from '@/constants/theme';
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { useTheme } from '@/hooks/use-theme';
-import { addToCart } from '@/services/cartService';
+import { addToCart, editCartItem, type CartItem } from '@/services/cartService';
 import { fetchAvailableUnitsCount, getPackageUnavailableDates, getUnavailableDates } from '@/services/availabilityService';
-import { daysInclusive } from '@/utils/calendar';
+import { daysInclusive, todayKey } from '@/utils/calendar';
 import { hapticSuccess } from '@/utils/haptics';
 import { formatPrice } from '@/utils/format';
 
@@ -29,7 +29,8 @@ export type AddToCartSheetProps = {
   /** Precio por día en centavos. */
   dailyPrice: number;
   /** Se llama cuando el servicio confirmó que se agregó. */
-  onAdded: () => void;
+  onAdded: (saved: { start_date: string; end_date: string; quantity: number }) => void;
+  editing?: CartItem;
 };
 
 /** Alto reservado para cantidad/stock: evita saltos al aparecer o cambiar de estado. */
@@ -39,12 +40,15 @@ const STOCK_BLOCK_HEIGHT = 96;
  * Hoja «Agregar al carrito»: fechas en dos pasos, cantidad (solo equipos) y, fija fuera del scroll,
  * la barra con el total y «Agregar · $X». Los días se cuentan salida − llegada + 1, igual que la web y el servidor.
  */
-export function AddToCartSheet({ visible, onClose, kind, id, title, dailyPrice, onAdded }: AddToCartSheetProps) {
+export function AddToCartSheet({ visible, onClose, kind, id, title, dailyPrice, onAdded, editing }: AddToCartSheetProps) {
   const colors = useTheme();
   const isListing = kind === 'listing';
 
-  const [range, setRange] = useState<DateRange>({ from: null, to: null });
-  const [quantity, setQuantity] = useState(1);
+  // El carrito monta una hoja nueva por edición; no se modifica la fila hasta guardar.
+  const [initialRange] = useState<DateRange>(() => editing && editing.start_date >= todayKey()
+    ? { from: editing.start_date, to: editing.end_date } : { from: null, to: null });
+  const [range, setRange] = useState<DateRange>(initialRange);
+  const [quantity, setQuantity] = useState(editing?.quantity ?? 1);
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -67,16 +71,18 @@ export function AddToCartSheet({ visible, onClose, kind, id, title, dailyPrice, 
     enabled: visible && isListing && complete,
     deps: [id, range.from, range.to],
   });
-  const available = isListing && complete && stock.status !== 'loading' && stock.status !== 'error' ? (stock.data ?? 0) : null;
+  const available = isListing && complete && stock.status === 'success' ? (stock.data ?? 0) : null;
 
+  // En una edición nunca reducir unidades sin que el Rider lo vea y lo confirme.
   useEffect(() => {
-    if (available !== null) setQuantity((q) => Math.min(q, Math.max(available, 1)));
-  }, [available]);
+    if (!editing && available !== null) setQuantity((q) => Math.min(q, Math.max(available, 1)));
+  }, [available, editing]);
+
+  const blocked = complete && dates.data?.some(day => day >= range.from! && day <= range.to!);
 
   const days = complete ? daysInclusive(range.from!, range.to!) : 0;
   const units = isListing ? quantity : 1;
   const subtotal = dailyPrice * days * units;
-  const checking = isListing && complete && stock.status === 'loading';
 
   const stockError =
     available === null
@@ -87,7 +93,8 @@ export function AddToCartSheet({ visible, onClose, kind, id, title, dailyPrice, 
           ? `Solo hay ${available} ${available === 1 ? 'unidad disponible' : 'unidades disponibles'} para esas fechas.`
           : null;
 
-  const canAdd = complete && !adding && !checking && stock.status !== 'error' && !stockError && dates.status !== 'error';
+  const canAdd = complete && !adding && !blocked && !stockError && dates.status === 'success'
+    && !dates.refreshing && (!isListing || (available !== null && !stock.refreshing));
 
   async function handleAdd() {
     if (addingRef.current || !canAdd || !range.from || !range.to) return;
@@ -95,7 +102,7 @@ export function AddToCartSheet({ visible, onClose, kind, id, title, dailyPrice, 
     setAdding(true);
     setSubmitError(null);
     try {
-      const result = await addToCart({
+      const result = editing ? await editCartItem(editing, range.from, range.to, units) : await addToCart({
         itemType: kind,
         listingId: isListing ? id : undefined,
         packageId: isListing ? undefined : id,
@@ -104,27 +111,40 @@ export function AddToCartSheet({ visible, onClose, kind, id, title, dailyPrice, 
         quantity: units,
       });
       if (result.error) {
+        if (editing) {
+          setSubmitError(result.error);
+          return;
+        }
         setSubmitError(result.error === 'No autenticado' ? 'Inicia sesión para agregar al carrito.' : 'No se pudo agregar al carrito. Revisa tu conexión e inténtalo de nuevo.');
         return;
       }
       hapticSuccess();
-      onAdded();
+      onAdded({ start_date: range.from, end_date: range.to, quantity: units });
       onClose();
+    } catch {
+      setSubmitError('No pudimos confirmar el cambio. Revisa tu conexión y vuelve a intentarlo.');
     } finally {
       addingRef.current = false;
       setAdding(false);
     }
   }
 
-  const label = adding ? 'Agregando…' : complete && !stockError ? `Agregar · ${formatPrice(subtotal)}` : 'Agregar al carrito';
+  const action = editing ? 'Guardar cambios' : 'Agregar';
+  const label = adding ? (editing ? 'Guardando…' : 'Agregando…')
+    : complete && !stockError && !blocked ? `${action} · ${formatPrice(subtotal)}`
+    : editing ? action : 'Agregar al carrito';
   const summary =
-    complete && !stockError
+    complete && !stockError && !blocked
       ? `${formatPrice(dailyPrice)} × ${days} ${days === 1 ? 'día' : 'días'}${units > 1 ? ` × ${units}` : ''} · Subtotal`
       : COPY.cartTotalPending;
 
   const footer = (
     <View style={{ gap: Spacing.two }}>
-      {submitError ? <FormErrorBanner message={submitError} onRetry={handleAdd} retrying={adding} /> : null}
+      {submitError ? <FormErrorBanner message={submitError} onRetry={() => {
+        setSubmitError(null);
+        void dates.reload();
+        if (isListing && complete) void stock.reload();
+      }} retrying={adding || dates.refreshing || stock.refreshing} /> : null}
       <Text variant="caption" color="textSecondary" style={{ minHeight: 18 }}>
         {summary}
       </Text>
@@ -133,12 +153,12 @@ export function AddToCartSheet({ visible, onClose, kind, id, title, dailyPrice, 
   );
 
   return (
-    <Sheet visible={visible} onClose={onClose} footer={visible ? footer : undefined}>
+    <Sheet visible={visible} onClose={() => { if (!addingRef.current) onClose(); }} footer={visible ? footer : undefined}>
       {visible ? (
         <View style={{ gap: Rhythm.titleToContent, paddingBottom: Spacing.three }}>
           <View style={{ gap: Spacing.half }}>
             <Text variant="subtitle" accessibilityRole="header">
-              Agregar al carrito
+              {editing ? 'Editar reserva del carrito' : 'Agregar al carrito'}
             </Text>
             <Text variant="body" color="textSecondary" numberOfLines={2}>
               {title}
@@ -151,7 +171,8 @@ export function AddToCartSheet({ visible, onClose, kind, id, title, dailyPrice, 
             <ErrorState error={dates.error} onRetry={dates.reload} />
           ) : (
             <>
-              <DateRangePicker blockedDates={dates.data ?? []} onChange={setRange} />
+              <DateRangePicker initialRange={initialRange} blockedDates={dates.data ?? []} onChange={(next) => { setSubmitError(null); setRange(next); }} />
+              {blocked ? <FieldError message="Hay días bloqueados. Selecciona otras fechas." color={colors.destructive} /> : null}
 
               {isListing && complete ? (
                 <View style={{ minHeight: STOCK_BLOCK_HEIGHT, gap: Spacing.two, justifyContent: 'center' }}>
@@ -161,7 +182,7 @@ export function AddToCartSheet({ visible, onClose, kind, id, title, dailyPrice, 
                     <ErrorState error={stock.error} onRetry={stock.reload} style={{ paddingVertical: Spacing.two }} />
                   ) : available !== null && available > 0 ? (
                     <>
-                      <QuantityStepper label="Cantidad" value={quantity} max={available} onChange={setQuantity} />
+                      <QuantityStepper label="Cantidad" value={quantity} max={available} onChange={(value) => { setSubmitError(null); setQuantity(value); }} />
                       <Text variant="caption" color="textSecondary">
                         {available} {available === 1 ? 'unidad disponible' : 'unidades disponibles'} para esas fechas
                       </Text>

@@ -11,6 +11,7 @@ import { Spacing } from '@/constants/theme';
 import { getListingById, type Listing } from '@/services/catalogService';
 import { chargeAndCreateBooking } from '@/services/bookingsService';
 import { KushkiPaymentForm } from '@/components/payment/KushkiPaymentForm';
+import { ContactPhone } from '@/components/ui/ContactPhone';
 import { Button } from '@/components/ui/Button';
 import { COPY } from '@/constants/copy';
 import { usePricing } from '@/contexts/PricingContext';
@@ -68,28 +69,30 @@ export default function CheckoutSummaryScreen() {
                     // Cobro incierto: no se puede volver a pagar aquí; se desbloquea al salir de la pantalla.
                     <Button label={COPY.paymentSeeReservations} onPress={() => goToReservationsAfterPayment(router)} />
                 ) : (
-                    <KushkiPaymentForm
-                        amount={total}
-                        disabled={guard.inFlight}
-                        onError={(err) => setError(err)}
-                        onSuccess={async (kushkiToken) => {
-                            const result = await guard.run(() => {
-                                setError(null);
-                                return chargeAndCreateBooking(kushkiToken, id, from, to, quantity, total);
-                            });
-                            if (!result) return;
+                    <ContactPhone>
+                        <KushkiPaymentForm
+                            amount={total}
+                            disabled={guard.inFlight}
+                            onError={(err) => setError(err)}
+                            onSuccess={async (kushkiToken) => {
+                                const result = await guard.run(() => {
+                                    setError(null);
+                                    return chargeAndCreateBooking(kushkiToken, id, from, to, quantity, total);
+                                });
+                                if (!result) return;
 
-                            if (result.error) {
-                                setError(priceChange.handle(result) ?? formatChargeError(result));
-                                return;
-                            }
+                                if (result.error) {
+                                    setError(priceChange.handle(result) ?? formatChargeError(result));
+                                    return;
+                                }
 
-                            router.replace({
-                                pathname: '/checkout/success/[id]',
-                                params: { id: result.bookingId!, listingTitle: listing.title ?? 'Equipo', from, to, total: String(result.total ?? total) },
-                            } as never);
-                        }}
-                    />
+                                router.replace({
+                                    pathname: '/checkout/success/[id]',
+                                    params: { id: result.bookingId!, listingTitle: listing.title ?? 'Equipo', from, to, total: String(result.total ?? total) },
+                                } as never);
+                            }}
+                        />
+                    </ContactPhone>
                 )}
                 {guard.inFlight && (
                     <View style={{ marginTop: Spacing.two, alignItems: 'center' }}>

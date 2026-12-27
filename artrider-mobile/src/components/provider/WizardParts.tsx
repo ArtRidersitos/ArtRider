@@ -1,3 +1,5 @@
+import { MAX_PHOTOS, movePhoto, type ListingPhoto } from '@/utils/listingPhotos';
+import { IconButton } from '@/components/ui/IconButton';
 import { useFieldFocus } from '@/components/ui/KeyboardViewport';
 import type { ReactNode } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
@@ -35,6 +37,43 @@ export async function pickCoverImage(): Promise<{ uri: string; mime: string } | 
   const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
   if (result.canceled || !result.assets[0]) return null;
   return { uri: result.assets[0].uri, mime: result.assets[0].mimeType ?? 'image/jpeg' };
+}
+
+/** El orden mostrado coincide con el del detalle público; la primera imagen es la portada. */
+export function ListingPhotos({ photos, onPick, onChange, error }: {
+  photos: ListingPhoto[];
+  onPick: () => void;
+  onChange: (photos: ListingPhoto[]) => void;
+  error: string | null;
+}) {
+  const colors = useTheme();
+  if (!photos.length) {
+    return <PhotoStep uri={null} onPick={onPick} onRemove={() => {}} error={error} tip="Añade hasta 8 fotos de 5 MB cada una. Muestra el equipo completo y sus conexiones." />;
+  }
+  return (
+    <View style={{ gap: Spacing.three }}>
+      <Image source={{ uri: photos[0].uri }} contentFit="cover" accessibilityLabel="Portada del equipo"
+        style={{ width: '100%', aspectRatio: Aspect.card, borderRadius: Radius.card, backgroundColor: colors.imageBackdrop }} />
+      <Button label={`Añadir foto (${photos.length}/${MAX_PHOTOS})`} icon="add" variant="tonal" onPress={onPick} disabled={photos.length >= MAX_PHOTOS} />
+      {error ? <FieldError message={error} /> : null}
+      {photos.map((photo, index) => (
+        <View key={photo.uri} style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.one, flexWrap: 'wrap' }}>
+          <Image source={{ uri: photo.uri }} contentFit="cover" style={{ width: 52, height: 52, borderRadius: Radius.md }} />
+          {index === 0 ? (
+            <Text variant="captionStrong" style={{ flex: 1 }}>Portada</Text>
+          ) : (
+            <Button label="Usar de portada" accessibilityLabel={`Usar foto ${index + 1} de portada`} size="sm" variant="ghost"
+              style={{ flex: 1, minWidth: 105 }} onPress={() => onChange(movePhoto(photos, index, 0))} />
+          )}
+          <View style={{ flexDirection: 'row', marginLeft: 'auto' }}>
+            <IconButton icon="arrow-up" label={`Subir foto ${index + 1}`} disabled={!index} onPress={() => onChange(movePhoto(photos, index, index - 1))} />
+            <IconButton icon="arrow-down" label={`Bajar foto ${index + 1}`} disabled={index === photos.length - 1} onPress={() => onChange(movePhoto(photos, index, index + 1))} />
+            <IconButton icon="trash-outline" label={`Quitar foto ${index + 1}`} onPress={() => onChange(photos.filter((_, i) => i !== index))} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
 }
 
 /** Paso «Foto»: área 4:3 con «Añadir foto» o vista previa con «Cambiar» y «Quitar», más consejos cortos. */

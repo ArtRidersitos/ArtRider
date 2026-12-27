@@ -33,11 +33,11 @@ function rangeHasBlockedDay(fromStr: string, toStr: string, blocked: Set<string>
  * Selección de fechas en dos pasos: el primer toque marca solo la llegada; el segundo, la salida.
  * `onChange` emite el rango parcial (`to: null`) o completo; quien lo usa habilita «Agregar» solo con ambos.
  */
-export function DateRangePicker({ blockedDates, onChange }: { blockedDates: string[]; onChange: (range: DateRange) => void }) {
+export function DateRangePicker({ blockedDates, initialRange, onChange }: { blockedDates: string[]; initialRange?: DateRange; onChange: (range: DateRange) => void }) {
   const scheme = useColorScheme();
   const colors = useTheme();
   const blockedSet = useMemo(() => new Set(blockedDates), [blockedDates]);
-  const [range, setRange] = useState<DateRange>({ from: null, to: null });
+  const [range, setRange] = useState<DateRange>(initialRange ?? { from: null, to: null });
   const [warning, setWarning] = useState<string | null>(null);
 
   function update(next: DateRange, warn: string | null = null) {
@@ -142,6 +142,7 @@ export function DateRangePicker({ blockedDates, onChange }: { blockedDates: stri
 
       <Calendar
         key={scheme}
+        current={initialRange?.from ?? undefined}
         firstDay={CALENDAR_FIRST_DAY}
         minDate={todayKey()}
         markingType="period"

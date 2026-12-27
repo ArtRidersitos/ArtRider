@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CheckoutLoading, CheckoutShell, ErrorBanner, SummaryCard, SummaryItem } from '@/components/checkout/CheckoutParts';
+import { ContactPhone } from '@/components/ui/ContactPhone';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PriceSummary } from '@/components/ui/PriceSummary';
@@ -117,24 +118,26 @@ export default function CartSummaryScreen() {
                     // Cobro incierto: no se puede volver a pagar aquí; se desbloquea al salir de la pantalla.
                     <Button label={COPY.paymentSeeReservations} onPress={() => goToReservationsAfterPayment(router)} />
                 ) : (
-                    <KushkiPaymentForm
-                        amount={total}
-                        disabled={guard.inFlight}
-                        onError={(err) => setError(err)}
-                        onSuccess={async (kushkiToken) => {
-                            const result = await guard.run(() => {
-                                setError(null);
-                                return chargeAndCreateCartOrder(kushkiToken, total);
-                            });
-                            if (!result) return;
+                    <ContactPhone>
+                        <KushkiPaymentForm
+                            amount={total}
+                            disabled={guard.inFlight}
+                            onError={(err) => setError(err)}
+                            onSuccess={async (kushkiToken) => {
+                                const result = await guard.run(() => {
+                                    setError(null);
+                                    return chargeAndCreateCartOrder(kushkiToken, total);
+                                });
+                                if (!result) return;
 
-                            if (result.error) {
-                                setError(priceChange.handle(result) ?? formatChargeError(result));
-                                return;
-                            }
-                            setSuccess(true);
-                        }}
-                    />
+                                if (result.error) {
+                                    setError(priceChange.handle(result) ?? formatChargeError(result));
+                                    return;
+                                }
+                                setSuccess(true);
+                            }}
+                        />
+                    </ContactPhone>
                 )}
                 {guard.inFlight && (
                     <View style={{ marginTop: Spacing.two, alignItems: 'center' }}>

@@ -1,4 +1,6 @@
 import { supabase, SUPABASE_URL } from './supabase';
+import { fetchAvailableUnitsCount, getPackageUnavailableDates, getUnavailableDates } from './availabilityService';
+import { todayKey } from '@/utils/calendar';
 import { serviceError } from '@/utils/errors';
 import { chargeWithKushki, type ChargeQuote } from './chargeService';
 
@@ -88,6 +90,31 @@ export async function addToCart(params: {
         return { error: 'No se pudo agregar al carrito' };
     }
     return {};
+}
+
+/** Edita la fila existente sin borrar el ítem ni aceptar importes del cliente. */
+export async function editCartItem(item: CartItem, start: string, end: string, quantity: number): Promise<{ error?: string }> {
+    const listing = item.item_type === 'listing';
+    const id = listing ? item.listing_id : item.package_id;
+    const validDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+        Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day;
+    if (!id || !validDay(start) || !validDay(end) || start < todayKey() || end < start || !Number.isSafeInteger(quantity) || quantity < 1 || (!listing && quantity !== 1)) {
+        return { error: 'Revisa las fechas y la cantidad.' };
+    }
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return { error: 'No autenticado' };
+    const blocked = await (listing ? getUnavailableDates(id) : getPackageUnavailableDates(id));
+    if (blocked.some(day => day >= start && day <= end)) return { error: 'Estas fechas ya no están disponibles. Elige otras.' };
+    if (listing && (await fetchAvailableUnitsCount(id, start, end)) < quantity) {
+        return { error: 'La disponibilidad cambió. Revisa la cantidad o las fechas.' };
+    }
+    const { data, error } = await supabase.from('cart_items')
+        .update({ start_date: start, end_date: end, quantity })
+        .eq('id', item.id).eq('client_id', user.id)
+        .eq('start_date', item.start_date).eq('end_date', item.end_date).eq('quantity', item.quantity)
+        .select('id').maybeSingle();
+    if (error) return { error: 'No se pudo guardar el cambio. Revisa si ya tienes ese equipo en esas fechas.' };
+    return data ? {} : { error: 'El carrito cambió. Ciérralo y vuelve a abrirlo para actualizarlo.' };
 }
 
 export async function removeFromCart(cartItemId: string): Promise<void> {

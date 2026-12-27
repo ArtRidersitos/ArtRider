@@ -1,3 +1,4 @@
+import { resolvePhotos, type ListingPhoto } from '@/utils/listingPhotos';
 import { COPY } from '@/constants/copy';
 import { supabase, SUPABASE_URL } from './supabase';
 import { serviceError } from '@/utils/errors';
@@ -51,8 +52,7 @@ export type CreateListingParams = {
     country: string;
     latitude: number;
     longitude: number;
-    coverImageUri: string;
-    coverImageMimeType: string;
+    photos: ListingPhoto[];
     quantity: number;
     /** Especificaciones (ver constants/listingSpecs.ts). Opcional: nunca bloquea publicar. */
     specs?: ListingSpecs | null;
@@ -60,12 +60,42 @@ export type CreateListingParams = {
 
 export type CreateListingResult = { listingId?: string; error?: string };
 
-/**
- * Crea el anuncio completo: dirección → foto → listing → unidades físicas.
- * No es una transacción real de Postgres (son 4 llamadas secuenciales),
- * pero se limpia lo ya creado si un paso posterior falla, para no dejar
- * basura huérfana.
- */
+class PhotoUploadError extends Error {}
+
+async function uploadPhotos(photos: ListingPhoto[]) {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) throw new PhotoUploadError('Inicia sesión para subir las fotos.');
+    return resolvePhotos(photos, async (uri, mime) => {
+        if (!/^(file:|content:|blob:|data:image\/)/i.test(uri)) throw new PhotoUploadError('Selecciona una foto de tu dispositivo.');
+        const response = await fetch(uri);
+        const arrayBuffer = await response.arrayBuffer();
+        if (arrayBuffer.byteLength > 5 * 1024 * 1024) {
+            throw new PhotoUploadError('Cada foto debe pesar como máximo 5 MB.');
+        }
+
+        // Convierte el ArrayBuffer a base64 (RN no tiene Buffer nativo)
+        let binary = '';
+        const bytes = new Uint8Array(arrayBuffer);
+        for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+        const imageBase64 = btoa(binary);
+
+        const uploadRes = await fetch(`${SUPABASE_URL}/functions/v1/upload-listing-cover`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${session.access_token}`,
+            },
+            body: JSON.stringify({ imageBase64, mimeType: mime }),
+        });
+
+        const uploadData = await uploadRes.json();
+        if (!uploadRes.ok || uploadData.error || typeof uploadData.url !== 'string') {
+            throw new PhotoUploadError('No se pudo subir una de las fotos. Revisa el formato y vuelve a intentarlo.');
+        }
+        return uploadData.url;
+    });
+}
+
 export async function createListing(params: CreateListingParams): Promise<CreateListingResult> {
     try {
         const provider = await getMyProviderProfile();
@@ -75,6 +105,7 @@ export async function createListing(params: CreateListingParams): Promise<Create
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return { error: 'No autenticado.' };
 
+        const images = await uploadPhotos(params.photos);
         // 1. Dirección
         const { data: address, error: addressError } = await supabase
             .from('addresses')
@@ -96,46 +127,6 @@ export async function createListing(params: CreateListingParams): Promise<Create
             return { error: 'No se pudo guardar la ubicación.' };
         }
 
-        // 2. Foto de portada — se sube vía Edge Function con key de
-        // servicio, en vez de directo desde el cliente (ver notas en
-        // upload-listing-cover/index.ts sobre por qué).
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session) {
-            await supabase.from('addresses').delete().eq('id', address.id);
-            return { error: 'No autenticado.' };
-        }
-
-        const response = await fetch(params.coverImageUri);
-        const arrayBuffer = await response.arrayBuffer();
-        if (arrayBuffer.byteLength > 5 * 1024 * 1024) {
-            await supabase.from('addresses').delete().eq('id', address.id);
-            return { error: 'La foto no puede superar los 5MB.' };
-        }
-
-        // Convierte el ArrayBuffer a base64 (RN no tiene Buffer nativo)
-        let binary = '';
-        const bytes = new Uint8Array(arrayBuffer);
-        for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
-        const imageBase64 = btoa(binary);
-
-        const uploadRes = await fetch(`${SUPABASE_URL}/functions/v1/upload-listing-cover`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${session.access_token}`,
-            },
-            body: JSON.stringify({ imageBase64, mimeType: params.coverImageMimeType }),
-        });
-
-        const uploadData = await uploadRes.json();
-        if (!uploadRes.ok || uploadData.error) {
-            console.error('[providerCatalogService] createListing upload:', uploadData.error);
-            await supabase.from('addresses').delete().eq('id', address.id);
-            return { error: uploadData.error ?? 'No se pudo subir la foto.' };
-        }
-
-        const coverImageUrl = uploadData.url;
-
         // 3. El anuncio en sí
         const { data: listing, error: listingError } = await supabase
             .from('listings')
@@ -149,7 +140,8 @@ export async function createListing(params: CreateListingParams): Promise<Create
                 specs: specsForSave(params.specs),
                 daily_price: Math.round(params.dailyPriceDollars * 100),
                 address_id: address.id,
-                cover_image_url: coverImageUrl,
+                cover_image_url: images.cover_image_url,
+                ...(images.gallery_images.length ? { gallery_images: images.gallery_images } : {}),
                 is_published: true,
             })
             .select('id')
@@ -158,6 +150,9 @@ export async function createListing(params: CreateListingParams): Promise<Create
         if (listingError || !listing) {
             console.error('[providerCatalogService] createListing insert:', listingError?.message);
             await supabase.from('addresses').delete().eq('id', address.id);
+            if (listingError?.message.includes('gallery_images')) {
+                return { error: 'La galería no está habilitada en este entorno. Prueba solo con la portada.' };
+            }
             return { error: 'No se pudo crear el anuncio.' };
         }
 
@@ -177,8 +172,9 @@ export async function createListing(params: CreateListingParams): Promise<Create
         }
 
         return { listingId: listing.id };
-    } catch (e: any) {
-        console.error('[providerCatalogService] createListing unexpected:', e);
+    } catch (e: unknown) {
+        if (e instanceof PhotoUploadError) return { error: e.message };
+        console.error('[providerCatalogService] createListing: no se pudo guardar');
         return { error: 'Ocurrió un error inesperado.' };
     }
 }
@@ -251,6 +247,7 @@ export type EditableListing = {
     description: string;
     dailyPriceDollars: number;
     coverImageUrl: string | null;
+    galleryImages: string[];
     addressLine1: string;
     city: string;
     state: string;
@@ -265,15 +262,22 @@ export type EditableListing = {
 /** Trae un anuncio propio con todos sus datos, para prellenar el wizard en modo edición. */
 export async function getListingForEdit(listingId: string): Promise<EditableListing | null> {
     // Columnas como texto (no literal) para poder pedir o no `specs`; el resultado se lee con un tipo propio.
-    const columnsWith = (withSpecs: boolean): string =>
-        `id, category, title, brand, model, description, daily_price, cover_image_url, address_id,${withSpecs ? " specs," : ""} address:addresses(line1, city, state, postal_code, country, latitude, longitude)`;
-    const fetchRow = async (withSpecs: boolean) => {
-        const res = await supabase.from("listings").select(columnsWith(withSpecs)).eq("id", listingId).single();
+    const columnsWith = (withSpecs: boolean, withGallery: boolean): string =>
+        `id, category, title, brand, model, description, daily_price, cover_image_url,${withGallery ? " gallery_images," : ""} address_id,${withSpecs ? " specs," : ""} address:addresses(line1, city, state, postal_code, country, latitude, longitude)`;
+    const fetchRow = async (withSpecs: boolean, withGallery: boolean) => {
+        const res = await supabase.from("listings").select(columnsWith(withSpecs, withGallery)).eq("id", listingId).single();
         return { data: res.data as any, error: res.error };
     };
-    let { data, error } = await fetchRow(true);
-    // Si la columna specs aún no existiera en la base, se edita igual (sin specs) en vez de romper la pantalla.
-    if (error && error.message.includes("specs")) ({ data, error } = await fetchRow(false));
+    let withSpecs = true;
+    let withGallery = true;
+    let { data, error } = await fetchRow(withSpecs, withGallery);
+    // No romper las ediciones antiguas si el entorno todavía no tiene una columna opcional.
+    while (error) {
+        if (withSpecs && error.message.includes('specs')) withSpecs = false;
+        else if (withGallery && error.message.includes('gallery_images')) withGallery = false;
+        else break;
+        ({ data, error } = await fetchRow(withSpecs, withGallery));
+    }
 
     if (error) throw serviceError('[providerCatalogService] getListingForEdit', error);
     if (!data) return null;
@@ -289,6 +293,7 @@ export async function getListingForEdit(listingId: string): Promise<EditableList
         description: data.description ?? '',
         dailyPriceDollars: data.daily_price / 100,
         coverImageUrl: data.cover_image_url,
+        galleryImages: Array.isArray(data.gallery_images) ? data.gallery_images : [],
         addressLine1: address?.line1 ?? '',
         city: address?.city ?? '',
         state: address?.state ?? '',
@@ -315,9 +320,7 @@ export type UpdateListingParams = {
     country: string;
     latitude: number;
     longitude: number;
-    /** URI local si el proveedor eligió una foto nueva; null si dejó la que ya tenía. */
-    newCoverImageUri: string | null;
-    newCoverImageMimeType: string | null;
+    photos?: ListingPhoto[];
     /** Especificaciones ya combinadas con las existentes (ver buildSpecs). undefined = no tocarlas. */
     specs?: ListingSpecs | null;
 };
@@ -332,33 +335,7 @@ export async function updateListing(params: UpdateListingParams): Promise<{ erro
 
         if (fetchError || !listing) return { error: 'Anuncio no encontrado.' };
 
-        let coverImageUrl: string | undefined;
-
-        if (params.newCoverImageUri && params.newCoverImageMimeType) {
-            const { data: { session } } = await supabase.auth.getSession();
-            if (!session) return { error: 'No autenticado.' };
-
-            const response = await fetch(params.newCoverImageUri);
-            const arrayBuffer = await response.arrayBuffer();
-            if (arrayBuffer.byteLength > 5 * 1024 * 1024) {
-                return { error: 'La foto no puede superar los 5MB.' };
-            }
-            let binary = '';
-            const bytes = new Uint8Array(arrayBuffer);
-            for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
-            const imageBase64 = btoa(binary);
-
-            const uploadRes = await fetch(`${SUPABASE_URL}/functions/v1/upload-listing-cover`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-                body: JSON.stringify({ imageBase64, mimeType: params.newCoverImageMimeType }),
-            });
-            const uploadData = await uploadRes.json();
-            if (!uploadRes.ok || uploadData.error) {
-                return { error: uploadData.error ?? 'No se pudo subir la foto.' };
-            }
-            coverImageUrl = uploadData.url;
-        }
+        const images = params.photos ? await uploadPhotos(params.photos) : undefined;
 
         const { error: addressError } = await supabase
             .from('addresses')
@@ -384,18 +361,26 @@ export async function updateListing(params: UpdateListingParams): Promise<{ erro
             daily_price: Math.round(params.dailyPriceDollars * 100),
         };
         if (params.specs !== undefined) updatePayload.specs = specsForSave(params.specs);
-        if (coverImageUrl) updatePayload.cover_image_url = coverImageUrl;
+        if (images) {
+            updatePayload.cover_image_url = images.cover_image_url;
+            updatePayload.gallery_images = images.gallery_images;
+        }
 
         const { error: listingError } = await supabase
             .from('listings')
             .update(updatePayload)
-            .eq('id', params.listingId);
+            .eq('id', params.listingId)
+            .select('id').single();
 
+        if (listingError?.message.includes('gallery_images')) {
+            return { error: 'La galería no está habilitada en este entorno. No se guardaron las fotos.' };
+        }
         if (listingError) return { error: 'No se pudo actualizar el anuncio.' };
 
         return {};
-    } catch (e: any) {
-        console.error('[providerCatalogService] updateListing unexpected:', e);
+    } catch (e: unknown) {
+        if (e instanceof PhotoUploadError) return { error: e.message };
+        console.error('[providerCatalogService] updateListing: no se pudo guardar');
         return { error: 'Ocurrió un error inesperado.' };
     }
 }

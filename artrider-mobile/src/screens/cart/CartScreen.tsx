@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { AddToCartSheet } from '@/components/detail/AddToCartSheet';
 import { View, FlatList } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
@@ -35,6 +37,7 @@ export function CartScreen() {
 
     const { data, status, error, refreshError, reload, setData } = useAsyncData<CartItem[]>(getCartItems, { reloadOnFocus: true });
     const { riderPrice, cartTotals } = usePricing();
+    const [editing, setEditing] = useState<CartItem | null>(null);
     const items = data ?? [];
     const loading = status === 'loading';
 
@@ -117,6 +120,10 @@ export function CartScreen() {
                                             {item.quantity > 1 ? ` · x${item.quantity}` : ''}
                                         </Text>
                                         <Text variant="bodyStrong">${itemTotal.toFixed(2)}</Text>
+                                        {item.daily_price && (item.item_type === 'listing' ? item.listing_id : item.package_id) ? (
+                                            <Button label={item.item_type === 'listing' ? 'Editar fechas y cantidad' : 'Editar fechas'}
+                                                variant="ghost" size="sm" fullWidth={false} onPress={() => setEditing(item)} />
+                                        ) : null}
                                     </View>
                                     <IconButton icon="trash-outline" label="Quitar del carrito" onPress={() => handleRemove(item.id)} variant="surface" />
                                 </View>
@@ -124,6 +131,21 @@ export function CartScreen() {
                         }}
                     />
 
+                    {editing && (
+                        <AddToCartSheet
+                            visible
+                            editing={editing}
+                            kind={editing.item_type}
+                            id={(editing.item_type === 'listing' ? editing.listing_id : editing.package_id)!}
+                            title={editing.title ?? 'Reserva'}
+                            dailyPrice={riderPrice(editing.daily_price!)}
+                            onClose={() => setEditing(null)}
+                            onAdded={(saved) => {
+                                setData((prev) => prev?.map((row) => row.id === editing.id ? { ...row, ...saved } : row) ?? null);
+                                void reload();
+                            }}
+                        />
+                    )}
                     <View
                         style={{
                             paddingHorizontal: gutter,

@@ -1,5 +1,15 @@
 import { supabase } from './supabase';
 
+/** Solo el teléfono del usuario autenticado, sin sobrescribir nombre o avatar. */
+export async function saveContactPhone(profileId: string, phone: string): Promise<string | null> {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user || user.id !== profileId) return 'Vuelve a iniciar sesión para confirmar tu teléfono.';
+    const { data, error } = await supabase.from('profiles').update({ phone })
+        .eq('id', user.id).select('id').single();
+    if (error?.code === '23505') return 'Ese número ya está registrado. Revisa el teléfono.';
+    if (error || !data) return 'No se pudo guardar tu teléfono. Inténtalo de nuevo.';
+    return null;
+}
 export interface UpdateProfileParams {
     fullName: string;
     phone: string;

@@ -1,3 +1,4 @@
+import { MAX_PHOTOS, listingPhotos, type ListingPhoto } from '@/utils/listingPhotos';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -7,7 +8,7 @@ import MapView, { Marker } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ListingSpecsFields } from '@/components/provider/ListingSpecsFields';
-import { BigPriceInput, FieldError, PhotoStep, ReviewSections, WizardPreviewCard, pickCoverImage, priceFromInput, riderPriceFromInput, PriceHint, useTwoColumnWidth, type ReviewItem } from '@/components/provider/WizardParts';
+import { BigPriceInput, FieldError, ListingPhotos, ReviewSections, WizardPreviewCard, pickCoverImage, priceFromInput, riderPriceFromInput, PriceHint, useTwoColumnWidth, type ReviewItem } from '@/components/provider/WizardParts';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -41,7 +42,7 @@ const STEP_COPY: Record<StepId, { title: string; subtitle: string }> = {
     category: { title: '¿Qué tipo de equipo es?', subtitle: 'Elige la categoría que mejor lo describe.' },
     details: { title: 'Cuéntanos sobre tu equipo', subtitle: 'La marca y el modelo ayudan a que lo encuentren. El título lo armamos por ti.' },
     specs: { title: 'Datos técnicos', subtitle: 'Opcional, pero ayuda a que los Riders elijan tu equipo.' },
-    photo: { title: 'Añade una foto', subtitle: COPY.photoFirstThing },
+    photo: { title: 'Fotos del equipo', subtitle: 'La primera foto será la portada. Puedes cambiarla antes de publicar.' },
     price: { title: 'Fija tu precio', subtitle: '¿Cuánto cobras por día de renta?' },
     location: { title: '¿Dónde está tu equipo?', subtitle: COPY.originVisibility },
     quantity: { title: '¿Cuántas unidades tienes?', subtitle: 'Las que tienes disponibles para rentar.' },
@@ -54,8 +55,7 @@ type ExtraState = {
     country: string;
     latitude: number | null;
     longitude: number | null;
-    coverUri: string | null;
-    coverMime: string | null;
+    photos: ListingPhoto[];
     photoChanged: boolean;
     quantity: number;
     /** Especificaciones como texto de formulario (ver constants/listingSpecs.ts). */
@@ -71,8 +71,7 @@ const EMPTY_EXTRA: ExtraState = {
     country: 'Ecuador',
     latitude: null,
     longitude: null,
-    coverUri: null,
-    coverMime: null,
+    photos: [],
     photoChanged: false,
     quantity: 1,
     specs: {},
@@ -176,8 +175,7 @@ export function CreateListingScreen() {
                     country: data.country,
                     latitude: data.latitude,
                     longitude: data.longitude,
-                    coverUri: data.coverImageUrl,
-                    coverMime: null,
+                    photos: listingPhotos(data.coverImageUrl, data.galleryImages),
                     photoChanged: false,
                     quantity: 1,
                     specs: specsToForm(data.category, data.specs),
@@ -225,11 +223,24 @@ export function CreateListingScreen() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [suggestedTitle, extra.titleEdited]);
 
-    async function pickImage() {
-        const picked = await pickCoverImage();
-        if (!picked) return;
-        setExtra((prev) => ({ ...prev, coverUri: picked.uri, coverMime: picked.mime, photoChanged: true }));
+    function changePhotos(photos: ListingPhoto[]) {
+        setExtra((prev) => ({ ...prev, photos, photoChanged: true }));
         setStepError(null);
+    }
+
+    async function pickImage() {
+        if (form.photos.length >= MAX_PHOTOS) return;
+        try {
+            const picked = await pickCoverImage();
+            if (!picked) return;
+            if (form.photos.some(photo => photo.uri === picked.uri)) {
+                setStepError('Ya añadiste esta foto.');
+                return;
+            }
+            changePhotos([...form.photos, picked]);
+        } catch {
+            setStepError('No pudimos abrir la galería. Revisa el permiso de fotos.');
+        }
     }
 
     async function geocodeAddress() {
@@ -287,7 +298,7 @@ export function CreateListingScreen() {
             setStepError('Elige una categoría para continuar.');
             return false;
         }
-        if (currentStepId === 'photo' && !form.coverUri) {
+        if (currentStepId === 'photo' && !form.photos.length) {
             setStepError('Elige una foto para continuar.');
             return false;
         }
@@ -346,8 +357,7 @@ export function CreateListingScreen() {
                 country: form.country,
                 latitude: form.latitude!,
                 longitude: form.longitude!,
-                newCoverImageUri: form.photoChanged ? form.coverUri : null,
-                newCoverImageMimeType: form.photoChanged ? form.coverMime : null,
+                photos: form.photoChanged ? form.photos : undefined,
                 specs: buildSpecs(form.category, form.specs, form.existingSpecs),
             });
             setPublishing(false);
@@ -370,8 +380,7 @@ export function CreateListingScreen() {
                 country: form.country,
                 latitude: form.latitude!,
                 longitude: form.longitude!,
-                coverImageUri: form.coverUri!,
-                coverImageMimeType: form.coverMime!,
+                photos: form.photos,
                 quantity: form.quantity,
                 specs: buildSpecs(form.category, form.specs, form.existingSpecs),
             });
@@ -392,13 +401,13 @@ export function CreateListingScreen() {
             : DEFAULT_REGION;
 
     const previewLines = [[form.brand, form.model].filter(Boolean).join(' · '), [form.city, form.state].filter(Boolean).join(', '), isEdit ? '' : `${form.quantity} ${form.quantity === 1 ? 'unidad disponible' : 'unidades disponibles'}`].filter(Boolean);
-    const preview = <WizardPreviewCard uri={form.coverUri} title={form.title} lines={previewLines} price={riderPriceFromInput(form.dailyPrice, riderPrice)} />;
+    const preview = <WizardPreviewCard uri={form.photos[0]?.uri ?? null} title={form.title} lines={previewLines} price={riderPriceFromInput(form.dailyPrice, riderPrice)} />;
 
     const reviewItems: ReviewItem[] = [
         { key: 'category', label: 'Categoría', value: CATEGORY_LABELS[form.category] ?? 'Sin elegir', onEdit: () => editSection('category') },
         { key: 'details', label: 'Detalles', value: [form.title, [form.brand, form.model].filter(Boolean).join(' · ')].filter(Boolean).join('\n') || 'Sin título', onEdit: () => editSection('details') },
         { key: 'specs', label: 'Datos técnicos', value: `${specQuality(form.category, form.specs).percent}% de calidad de tu publicación`, onEdit: () => editSection('specs') },
-        { key: 'photo', label: 'Foto', value: form.coverUri ? 'Foto añadida' : 'Sin foto', onEdit: () => editSection('photo') },
+        { key: 'photo', label: 'Fotos', value: form.photos.length === 1 ? '1 foto' : `${form.photos.length} fotos`, onEdit: () => editSection('photo') },
         { key: 'price', label: 'Precio', value: `Tu precio ${priceFromInput(form.dailyPrice)} · Los Riders verán ${riderPriceFromInput(form.dailyPrice, riderPrice)} por día`, onEdit: () => editSection('price') },
         { key: 'location', label: 'Ubicación', value: [form.addressLine1, [form.city, form.state].filter(Boolean).join(', ')].filter(Boolean).join('\n') || 'Sin ubicación', onEdit: () => editSection('location') },
         ...(isEdit ? [] : [{ key: 'quantity', label: 'Cantidad', value: `${form.quantity} ${form.quantity === 1 ? 'unidad' : 'unidades'}`, onEdit: () => editSection('quantity') }]),
@@ -520,13 +529,7 @@ export function CreateListingScreen() {
             {currentStepId === 'specs' && <ListingSpecsFields category={form.category} specs={extra.specs} onChange={setSpec} />}
 
             {currentStepId === 'photo' && (
-                <PhotoStep
-                    uri={form.coverUri}
-                    onPick={pickImage}
-                    onRemove={() => setExtra((prev) => ({ ...prev, coverUri: null, coverMime: null, photoChanged: true }))}
-                    error={stepError}
-                    tip="Luz natural, fondo limpio y el equipo completo."
-                />
+                <ListingPhotos photos={form.photos} onPick={pickImage} onChange={changePhotos} error={stepError} />
             )}
 
             {currentStepId === 'price' && (

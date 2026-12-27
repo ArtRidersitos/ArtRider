@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ContactPhone } from '@/components/ui/ContactPhone';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { FormErrorBanner, FormField } from '@/components/ui/FormField';
@@ -124,32 +125,34 @@ export function BecomeProviderScreen() {
               </ThemedText>
             </View>
 
-            {form.submitError ? (
-              <View style={{ marginBottom: Spacing.three }}>
-                <FormErrorBanner message={form.submitError} onRetry={form.retry} retrying={form.submitting} />
+            <ContactPhone>
+              {form.submitError ? (
+                <View style={{ marginBottom: Spacing.three }}>
+                  <FormErrorBanner message={form.submitError} onRetry={form.retry} retrying={form.submitting} />
+                </View>
+              ) : null}
+
+              <View style={{ gap: Spacing.three, marginBottom: Spacing.four }}>
+                <FormField
+                  label="Nombre de tu negocio / marca"
+                  placeholder="Ej: AudioPro Ecuador"
+                  hint={`Este nombre será visible públicamente en tus equipos. ${brandName.length}/80`}
+                  maxLength={80}
+                  returnKeyType="next"
+                  {...form.field('brandName')}
+                />
+                <FormField
+                  label="Descripción breve (opcional)"
+                  placeholder="Cuéntanos sobre tu negocio, experiencia o especialidad..."
+                  hint={`${form.values.bio.length}/500`}
+                  multiline
+                  maxLength={500}
+                  {...form.field('bio')}
+                />
               </View>
-            ) : null}
 
-            <View style={{ gap: Spacing.three, marginBottom: Spacing.four }}>
-              <FormField
-                label="Nombre de tu negocio / marca"
-                placeholder="Ej: AudioPro Ecuador"
-                hint={`Este nombre será visible públicamente en tus equipos. ${brandName.length}/80`}
-                maxLength={80}
-                returnKeyType="next"
-                {...form.field('brandName')}
-              />
-              <FormField
-                label="Descripción breve (opcional)"
-                placeholder="Cuéntanos sobre tu negocio, experiencia o especialidad..."
-                hint={`${form.values.bio.length}/500`}
-                multiline
-                maxLength={500}
-                {...form.field('bio')}
-              />
-            </View>
-
-            <Button label="Enviar solicitud" onPress={handleSubmit} loading={form.submitting} />
+              <Button label="Enviar solicitud" onPress={handleSubmit} loading={form.submitting} />
+            </ContactPhone>
           </View>
         </FormScrollView>
       </KeyboardViewport>
